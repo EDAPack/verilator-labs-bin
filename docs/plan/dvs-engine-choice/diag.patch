@@ -1,0 +1,62 @@
+diff --git a/src/c/dvs_engine.c b/src/c/dvs_engine.c
+index 7ca37da..97c3f39 100644
+--- a/src/c/dvs_engine.c
++++ b/src/c/dvs_engine.c
+@@ -17,6 +17,7 @@
+ #include "dvs_ctx.h"
+ #include "dvs_bbsolver.h"
+ #include "dvs_shape.h"
++#include <stdio.h>
+ 
+ typedef struct dvs_engine_s {
+     int             eng;       /* DVS_ENGINE_CDCL or DVS_ENGINE_BITBLAST     */
+@@ -120,6 +121,7 @@ int dvs_engine_compile(dvs_ctx_t *ctx, dvs_problem_t *p, int rc) {
+         if (cdcl_only) return rc;
+         bitblast = 1;
+     } else if (cdcl_only) {
++        if (getenv("DVS_ROUTE_LOG")) fprintf(stderr, "dvs-route: cdcl (cdcl-only)\n");
+         return rc;
+     } else {
+         /* CDCL unless the shape says otherwise: it is the engine tuned for
+@@ -128,7 +130,13 @@ int dvs_engine_compile(dvs_ctx_t *ctx, dvs_problem_t *p, int rc) {
+          * searches slowly (dvs_shape_route_rand), and (dvs_engine_take_over)
+          * what its search gives up on. */
+         dvs_shape_t sh;
+-        bitblast = rc > 0 || (dvs_shape_compute(p, &sh) == 0 && dvs_shape_route_rand(&sh));
++        const char *why = NULL;
++        memset(&sh, 0, sizeof sh);
++        bitblast = rc > 0 || (dvs_shape_compute(p, &sh) == 0 && (why = dvs_shape_route_rand(&sh)));
++        if (getenv("DVS_ROUTE_LOG"))   /* DIAG (engine-choice study) */
++            fprintf(stderr, "dvs-route: %s (%s) bitvar=%u arith=%u cmp=%u mul=%u maxw=%u alldiff=%u\n",
++                    bitblast ? "bitblast" : "cdcl", rc > 0 ? "cdcl-incomplete" : why ? why : "default",
++                    sh.n_bitvar, sh.n_arith, sh.n_cmp, sh.n_mul, sh.max_width, sh.n_alldiff_loose);
+     }
+     dvs_engine_t *e = _engine_new(p);
+     if (!e) return rc;           /* no memory for the copy: CDCL, as before */
+@@ -214,6 +222,7 @@ int dvs_engine_solve(dvs_ctx_t *ctx, const dvs_solve_opts_t *opts, dvs_result_t
+ 
+ int dvs_engine_take_over(dvs_ctx_t *ctx, const dvs_solve_opts_t *opts, dvs_result_t *r) {
+     if (!ctx || !_movable(ctx, opts)) return 0;
++    if (getenv("DVS_ROUTE_LOG")) fprintf(stderr, "dvs-route: take-over (cdcl work budget)\n");
+     ctx->engine->eng = DVS_ENGINE_BITBLAST;
+     *r = _bb_solve(ctx, opts);
+     return 1;
+diff --git a/tests/c/bench_vlt_replay.c b/tests/c/bench_vlt_replay.c
+index 3231410..c63346a 100644
+--- a/tests/c/bench_vlt_replay.c
++++ b/tests/c/bench_vlt_replay.c
+@@ -1234,6 +1234,14 @@ static void pass_buffer(BufStats *st) {
+             int bb = 0;
+             for (size_t j = i; !lift && !bb && j < g_ncap; j++)
+                 bb = k[j].key == k[i].key && !g_cap[j].n_aux && g_cap[j].bitblast;
++            /* DIAG (engine-choice study): BVR_HANDLE_ENGINE=auto leaves the
++             * handle on AUTO (dvs_engine_compile's rule, as Verilator's
++             * --solver-dvs path); cdcl/bitblast force one. */
++            const char *he = getenv("BVR_HANDLE_ENGINE");
++            if (e->h && he) {
++                if (!strcmp(he, "cdcl")) dvs_handle_set_engine(e->h, DVS_ENGINE_CDCL);
++                else if (!strcmp(he, "bitblast")) dvs_handle_set_engine(e->h, DVS_ENGINE_BITBLAST);
++            } else
+             if (e->h) dvs_handle_set_engine(e->h, bb ? DVS_ENGINE_BITBLAST : DVS_ENGINE_CDCL);
+             if (q) dvs_builder_free_problem(r.b, q, sz);
+             uint32_t n = dvs_handle_n_vars(e->h);
