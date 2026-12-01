@@ -59,3 +59,25 @@ tags on 2026-12-01, including dv-solve `v0.6.0` (PyPI) and the labs release tag.
   merge `33be4e422` (rerere + AstStructSel port + emitv golden), glue `da6016e56` pins the 4
   tests to `--solver-smt`. Full gate 2 running. Plan: rerun the sanitizer failures without
   `ulimit -v`, then `record --waive` with that evidence.
+- Full gate 2 (`da6016e56`): 7762 passed, 55 failed, every one also failing on plain upstream
+  (53 ASan/TSan under `ulimit -v`: 54/54 pass rerun without it; `t_dist_lint_py`,
+  `t_dist_untracked`). Recorded with `--waive` (`releases/v5.055-labs.2026.02.yaml`).
+- Step 4 done: source tag `v5.055-labs.2026.02` at `da6016e56`; pushed `labs/2026-02` and the tag
+  to `mballance/verilator`; recipe `d35e412` (labs.py -j), `56a40db` (this file), `0a52773`
+  (record) and release tag `v5.055-labs.2026.02` pushed to origin. GitHub: Release tag run
+  `46596470492` passed and dispatched CI run `46596489886`.
+- dv-solve `v0.6.0` wheels: `macos-arm64` job was cancelled at start, so PyPI publish was
+  skipped; failed job rerun (run `46581414771`).
+- Step 5 done: CI run `46596489886` green on all 7 platforms; release published:
+  https://github.com/EDAPack/verilator-labs-bin/releases/tag/v5.055-labs.2026.02 (binaries,
+  `verilator-labs-examples-…`, `verilator-labs-src-…`). From the downloaded
+  manylinux_2_28_x86_64 tarball (checksum OK): `try-it.md` commands as written (`Solver back-end =
+  dvs`, bundled `z3` 4.15.4 first), examples copied from `share/verilator/examples/dvs/`,
+  `make compare SEEDS=2`: 0 unsat / 0 bad on both back-ends, dvs 4.4x-55000x faster.
+  `announcement.md` filled in with the version; posting is the owner's.
+- Open:
+  - dv-solve 0.6.0 is not on PyPI: GitHub retired `macos-14`, so the `macos-arm64` wheel job is
+    cancelled and publish skipped. Workflows moved to `macos-15` on main (`d03dc5b`). Owner:
+    tag `v0.6.1` (bump BASE) or move `v0.6.0`.
+  - 2026-03: port dvs-integ to upstream `2958904e9` (AstDynArraySel/AstQueueSel) so labs can
+    take upstream master again; drop the SMT pins as dv-solve supports those constructs.

@@ -1,15 +1,15 @@
 # Announcement (soft launch)
 
 Short enough for a GitHub discussion, a mailing-list post or a LinkedIn
-post. Fill in `<version>` once the release is tagged. No performance claims
+post. Filled in for v5.055-labs.2026.02 (published 2026-12-01). No performance claims
 in this round: the point is to find where it breaks.
 
 ---
 
 **Try a compiled-in constraint solver for Verilator: dv-solve in Verilator
-Labs `<version>` (alpha)**
+Labs `v5.055-labs.2026.02` (alpha)**
 
-Verilator Labs `<version>` makes [dv-solve](https://github.com/fvutils/dv-solve)
+Verilator Labs `v5.055-labs.2026.02` makes [dv-solve](https://github.com/fvutils/dv-solve)
 the default back-end for SystemVerilog `randomize()` on Linux. Instead of
 piping each `randomize()` call to an SMT solver as SMT-LIB2, Verilator
 translates the constraints when it verilates and calls dv-solve in-process.
