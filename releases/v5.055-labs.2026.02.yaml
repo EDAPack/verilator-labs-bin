@@ -1,0 +1,28 @@
+# Written by scripts/labs.py record. Do not edit.
+tag: v5.055-labs.2026.02
+branch: labs/2026-02
+head: da6016e56afc0d269ba71c30a8006650fafdfee6
+upstream:
+  ref: master
+  sha: 74e46235e5966901f66fab48635611c47bbd8909
+previous: v5.055-labs.2026.01
+topics:
+- name: dvs
+  branch: dvs-integ
+  sha: 779e0e3954315062b29a5616d641de611b182c4c
+  merge: 33be4e4222f42b33a25943adb70074641a183886
+  upstream: planned
+  enabled_by: on by default where dv-solve ships (Linux); --solver-smt for the SMT
+    back-end
+glue:
+- sha: da6016e56afc0d269ba71c30a8006650fafdfee6
+  subject: 'labs: pin four new upstream randomization tests to --solver-smt'
+test_gate:
+  upstream_suite: fail:55
+  topic_tests: pass
+  cross_tests: none
+  notes: '55 failures, all also failing on upstream 74e46235e on this host: 53 ASan/TSan
+    tests that cannot reserve address space under the build host''s ulimit -v (all
+    pass rerun without it); t_dist_lint_py (pylint/ruff not installed); t_dist_untracked
+    (its .mypy_cache). Base is upstream 74e46235e, before 2958904e9 (array select
+    rework) that dvs-integ is not yet ported to.'
