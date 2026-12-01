@@ -1,0 +1,1 @@
+include ../common/example.mk

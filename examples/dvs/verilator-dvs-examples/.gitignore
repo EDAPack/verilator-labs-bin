@@ -1,0 +1,6 @@
+obj_dvs/
+obj_smt/
+out/
+bug-report-*.tar.gz
+/compare.md
+/time-per-call.png
