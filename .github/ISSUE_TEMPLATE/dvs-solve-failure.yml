@@ -1,0 +1,60 @@
+name: "dv-solve: randomize() fails, or gives wrong values"
+description: A randomize() call that fails, warns, crashes, or returns values that break a constraint, with the dv-solve back-end.
+title: "[dvs] solve failure: "
+labels: ["dvs", "solve-failure"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying the dv-solve back-end. A small testcase that reproduces the problem is the most useful thing you can send; see docs/launch/feedback.md for how to capture one.
+  - type: input
+    id: version
+    attributes:
+      label: Verilator version
+      description: Output of `verilator --version`
+      placeholder: Verilator 5.055 ... v5.055-labs.2026.02
+    validations:
+      required: true
+  - type: dropdown
+    id: smt
+    attributes:
+      label: Does the same call work with --solver-smt?
+      description: Rebuild with `--solver-smt` and the same `+verilator+seed+<n>`.
+      options:
+        - "Yes: SMT solves it, dv-solve doesn't"
+        - "No: SMT fails too"
+        - "SMT doesn't compile or run this code"
+        - "Didn't try"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happens
+      options:
+        - randomize() returns 0 (UNSATCONSTR or "could not solve" warning)
+        - Values break a constraint
+        - Values look badly distributed (not random enough, dist weights off)
+        - Crash or hang
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: messages
+    attributes:
+      label: Messages
+      description: The warnings or errors printed, and the seed (`+verilator+seed+<n>`).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: testcase
+    attributes:
+      label: Testcase
+      description: The class and the randomize() call, as small as you can make it; or a link to a repo. A `.sv` file that builds with `verilator --binary` is ideal.
+      render: systemverilog
+  - type: textarea
+    id: log
+    attributes:
+      label: Solver log (optional)
+      description: Run the model with `+verilator+solver+file+solver.log` and attach the log (drag the file here). It holds the problem dv-solve was given and its result.

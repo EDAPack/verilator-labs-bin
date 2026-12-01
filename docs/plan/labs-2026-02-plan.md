@@ -32,15 +32,21 @@ up from here. The release procedure itself is `skills/labs-integrate/SKILL.md`.
 | Step | Status | Notes |
 |---|---|---|
 | 1. Re-pin dv-solve to main `723b4cdf1` | done (uncommitted) | `build-inputs.yaml`; `labs.py validate` ok |
-| 2. Z3 replaces bitwuzla in the recipe | todo | below |
+| 2. Z3 replaces bitwuzla in the recipe | done, uncommitted: built from source per target, 4.15.4 | `z3-bundle.md` |
 | 3. dv-solve as the default back-end (topic change on `dvs-integ`) | option done, committed locally, not pushed | `dvs-integ` 2b88ffaa1 in the `build/dvs-fix` worktree; open decision below |
 | 3a. DVS passes every non-SMT-specific upstream randomization test (owner's priority, 2026-11-27) | in progress | triage `docs/plan/dvs-default-triage.md`; status below |
-| 3b. Source tarball asset | todo | below |
+| 3b. Source tarball asset | done, uncommitted: `verilator-labs-src-<ver>.tar.gz` with Verilator + dv-solve + CaDiCaL + BUILD.md (owner wants it in the launch, 2026-11-30) | `scripts/build.sh` `make_source_tarball` |
 | 4. Smoke test covers both back-ends | todo | below |
 | 5. Integrate `labs/2026-02` (`labs-integrate` skill: cut, merge, glue, test, record, tag) | todo | after 3 is pushed |
 | 6. Release-tag and push (owner) | todo | |
 
 ### 2. Z3 replaces bitwuzla
+
+**Updated 2026-11-29:** investigated in `docs/plan/z3-bundle.md`. The owner
+decided to build Z3 from source for each target. It is pinned to
+`tag:z3-4.15.4`, the newest version that builds on manylinux2014. About
+1.5-2 days of work. The sketch below is superseded where it differs; the
+report lists the corrections.
 
 - `build-inputs.yaml`: replace `bitwuzla` with `z3`
   (`https://github.com/Z3Prover/z3`, `latest-release`, currently `z3-5.3.3`,

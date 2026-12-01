@@ -47,6 +47,11 @@ for n, r in sorted(ok.items()):
         defs[m.group(4)] = (m.group(2), int(m.group(3)), m.group(1))
     dcalls = stmts(dvs_all, r"\bVL_DVS_[A-Z_]+\(")
     img_bin = img_src = info_src = 0; seen = set()
+    # Text form: the string literals passed to VL_DVS_* calls
+    txt_bin = txt_src = 0
+    for c in dcalls:
+        for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', c):
+            txt_src += len(m.group(0)); txt_bin += len(m.group(1).encode().decode("unicode_escape"))
     for c in dcalls:
         refs = re.findall(r"__ConstPool__(CONSARRAY_\d+)", c)
         for k, ref in enumerate(refs):
@@ -56,6 +61,7 @@ for n, r in sorted(ok.items()):
             else: info_src += len(body)
     rows.append(dict(test=n, smt_expr=smt_expr, smt_calls=smt_calls, n_hard=len(hs),
                      dvs_img_bin=img_bin, dvs_img_src=img_src, dvs_info_src=info_src,
+                     dvs_txt_bin=txt_bin, dvs_txt_src=txt_src,
                      dvs_call_src=sum(len(c) for c in dcalls),
                      smt_total=len(smt_all), dvs_total=len(dvs_all)))
 json.dump(rows, open(f"{S}/rows.json", "w"), indent=1)

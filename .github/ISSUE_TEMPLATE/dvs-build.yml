@@ -1,0 +1,47 @@
+name: "dv-solve: build problems (Unsupported, crash, huge or slow C++)"
+description: Verilation or C++ compilation fails, or takes much longer or makes much bigger output, with the dv-solve back-end.
+title: "[dvs] build: "
+labels: ["dvs", "build"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        dv-solve's constraints are written into the generated C++ as text. We want to know where that blows up. See docs/launch/feedback.md for the numbers to collect.
+  - type: input
+    id: version
+    attributes:
+      label: Verilator version
+      description: Output of `verilator --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happens
+      options:
+        - "%Error-UNSUPPORTED: ... with --solver-dvs"
+        - Verilator crashes or reports an internal error
+        - The C++ doesn't compile
+        - Generated C++ or C++ compile time much larger than with --solver-smt
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: messages
+    attributes:
+      label: Messages
+      description: The error or warning text, with the file and line it points to.
+      render: text
+  - type: textarea
+    id: sizes
+    attributes:
+      label: Sizes and times, dv-solve vs --solver-smt
+      description: |
+        For each back-end: `du -sb obj_dir`, the C++ compile time (`time make -C obj_dir -f V<top>.mk`), and the dv-solve lines of `obj_dir/V<top>__stats.txt` (build with `--stats`).
+      render: text
+  - type: textarea
+    id: testcase
+    attributes:
+      label: Testcase
+      description: The class with the constraints, as small as you can make it, or a link to a repo.
+      render: systemverilog

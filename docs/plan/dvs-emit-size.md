@@ -230,6 +230,52 @@ testbenches usually pass long absolute paths, so the share is larger there.
 - **Escaping.** `)dvs"` can never appear in the text, and names are SV identifiers (escaped
   identifiers printed as `|...|`).
 
+## Re-measured with the text form (2026-11-28)
+
+- **Builds compared:** `dvs-integ` 6990f2a0b before and after the text-form change.
+  - Before: `build/dvs-text/verilator-base`. After: `build/dvs-text/verilator`, which is
+    `build/dvs-text/verilator-text-emit.patch` applied to 6990f2a0b.
+  - Both link the same dv-solve, `build/dvs-text/prefix`.
+- **Tests:** 237 tests verilate with both solvers. The set is larger than the 141 above
+  because `dvs-integ` now supports more.
+- **Scripts:** `run.sh`, `measure.py` and the new `compile.sh`, all in `dvs-emit-size/`.
+  Rows are in `rows-base-6990f2a0b.json` and `rows-after-text.json`.
+
+| Bytes of generated source | SMT | dvs before | dvs after |
+|---|---|---|---|
+| Constraint data | 211 KB (SMT-LIB strings) | 6,909 KB hex + 99 KB info arrays | 688 KB text literals |
+| Calls handing it to the runtime | 2,430 KB | 316 KB | 963 KB (includes the text) |
+| **Constraint data and calls** | **2,430 KB** | **7,324 KB** | **963 KB** |
+| All generated source | 25.1 MB | 30.3 MB | **23.2 MB** |
+
+- **Compared with dvs before:** constraint data and calls shrink 87%, and all generated
+  source shrinks 23%.
+- **Compared with SMT:**
+  - Constraint data and calls are 40% the size of SMT's.
+  - All generated source is 8% smaller than SMT's.
+  - The text alone is a median 3.3× SMT's expression strings, because it also carries
+    declarations, the file table, locations and source text. SMT passes those as separate
+    call arguments, counted in its calls.
+- **Largest texts:**
+  - `t_dvs_soft_many`, 27 KB.
+  - `t_randomize_soft_foreach`, 24 KB. Its generated source shrinks from 1.93 MB to 0.22 MB.
+  - `t_dvs_foreach`, 23 KB.
+  - In each of them, the source string repeated for every unrolled `foreach` element is
+    the largest part. Fixing that is open: it needs a per-site source table.
+
+**C++ compile time.** This is user+sys CPU time for `make <top>__ALL.a`, which compiles the
+model classes only, over the 235 tests that compiled with both solvers in both runs:
+
+| | SMT | dvs before | dvs after |
+|---|---|---|---|
+| CPU seconds | 299–302 | 316 | **204** |
+
+- dvs compile time falls 35%, and it now compiles about a third faster than SMT.
+- The largest gains: `t_dvs_foreach` 6.4 → 1.1 s, `t_dvs_soft_many` 5.8 → 0.8 s and
+  `t_dvs_nested_array` 8.4 → 3.0 s.
+- Two SMT models fail to compile in both runs, so they're unrelated to this change:
+  `t_dvs_assoc` and `t_dvs_global`.
+
 ## Other options considered
 
 1. **Byte macros with an enum of offsets.** `DVS_BIN(DVS_LT, x_, k10)` expands to the node's

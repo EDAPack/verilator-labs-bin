@@ -1,6 +1,6 @@
 #!/bin/bash
-# Verilate each test with --solver-dvs and --solver-smt into $S/out/<test>_<solver>
-S=${S:-$(dirname $(readlink -f $0))/work}; V=/packets/edapack/verilator-labs-bin/packages/verilator
+# Verilate each test (with the Verilator in $V) with --solver-dvs and --solver-smt into $S/out/<test>_<solver>
+S=${S:-$(dirname $(readlink -f $0))/work}; V=${V:-/packets/edapack/verilator-labs-bin/packages/verilator}
 mkdir -p $S; cd $V
 ulimit -v 16000000
 ls test_regress/t/ | grep -E '^t_(dvs_|randomize|constraint|randcase|std_randomize|rand).*\.v$' | grep -v unsup > $S/tests.txt

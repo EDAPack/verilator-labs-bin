@@ -1,0 +1,36 @@
+name: "dv-solve: solving is slow"
+description: randomize() calls that take much longer than you expect, or longer than with --solver-smt.
+title: "[dvs] slow solve: "
+labels: ["dvs", "performance"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Timings are only comparable on the same machine, so where you can, give dv-solve and `--solver-smt` numbers from the same run setup. See docs/launch/feedback.md.
+  - type: input
+    id: version
+    attributes:
+      label: Verilator version
+      description: Output of `verilator --version`
+    validations:
+      required: true
+  - type: textarea
+    id: stats
+    attributes:
+      label: Solver statistics
+      description: Run the model with `+verilator+solver+stats+stats.txt` and paste the file (one row per randomize() call site, slowest first).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: compare
+    attributes:
+      label: Comparison with --solver-smt
+      description: The same statistics, or just the wall time of the run, from a build with `--solver-smt`. Say if SMT can't run this code.
+      render: text
+  - type: textarea
+    id: shape
+    attributes:
+      label: What the slow constraints look like
+      description: Array sizes, number of objects, widths, foreach / unique / dist / solve-before. A testcase or a link is best.
+      render: systemverilog

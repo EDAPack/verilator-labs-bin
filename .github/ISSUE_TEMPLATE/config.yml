@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: dv-solve in Verilator Labs, what to report and how
+    url: https://github.com/edapack/verilator-labs-bin/blob/main/docs/launch/feedback.md
+    about: The diagnostics to collect before opening a dv-solve issue.
