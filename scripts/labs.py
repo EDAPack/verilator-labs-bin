@@ -716,6 +716,8 @@ def render_notes(rec) -> str:
         f"Source: https://github.com/{ORIGIN_SLUG}/tree/{rec['tag']} "
         f"(branch `{rec['branch']}`)",
         f"Upstream base: verilator/verilator master @ `{base[:12]}`",
+        f"Sources built: `verilator-labs-src-{rec['tag'].lstrip('v')}.tar.gz` "
+        "(Verilator, dv-solve and CaDiCaL; `BUILD.md` inside)",
     ]
     if rec.get("previous"):
         lines.append(f"Previous labs release: {rec['previous']}")

@@ -19,7 +19,7 @@ topics:
     branch: dvs-integ
     upstream: planned
     impact: none
-    enabled_by: --solver-dvs
-    configure: [--with-dv-solve]
+    enabled_by: on by default where dv-solve ships (Linux); --solver-smt for the SMT back-end
+    configure: [--with-dv-solve, --with-default-solver=dvs]
     requires_inputs: [dv-solve]
-    tests: [t_dvs_*, t_constraint_solver_cmake]
+    tests: [t_dvs_*, t_constraint_solver_cmake, t_constraint_*_dvs, t_constraint_*_smt]

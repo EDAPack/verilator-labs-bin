@@ -59,7 +59,7 @@ on:
         type: string
         default: ""
       input_overrides:
-        description: 'JSON map of dependency overrides, e.g. {"bitwuzla":"0.6.0"}'
+        description: 'JSON map of dependency overrides, e.g. {"z3":"z3-4.15.4"}'
         type: string
         default: "{}"
       force:

@@ -119,27 +119,64 @@ else
     exit 1
 fi
 
-# Verilator Labs: --solver-dvs with the dv-solve shipped in the tarball
-# (scripts/build.sh, <VERILATOR_ROOT>/dv-solve). DV_SOLVE_ROOT is unset so the
-# installed verilator must find it itself. A platform built without dv-solve
-# (no such directory) skips this.
+# Verilator Labs: randomize() on each back-end, with the solver log as proof
+# of which one ran. Both log the problem as SMT-LIB with (check-sat); only
+# dv-solve follows each one with `; seed <n>, result <n>`. The default is what
+# `verilator -V` reports; where dv-solve ships (<VERILATOR_ROOT>/dv-solve, from
+# scripts/build.sh) it must be dvs. DV_SOLVE_ROOT is unset so the installed
+# verilator must find dv-solve itself.
 VLT_ROOT="$($VERILATOR_CMD --getenv VERILATOR_ROOT)"
-if [ -d "$VLT_ROOT/dv-solve" ]; then
-    echo "Compiling smoke_dvs.sv with --solver-dvs..."
-    rm -rf obj_dvs
-    env -u DV_SOLVE_ROOT $VERILATOR_CMD --binary --solver-dvs -Mdir obj_dvs \
-        "${SCRIPT_DIR}/smoke_dvs.sv" -o simv_dvs
-    SIMV_DVS="obj_dvs/simv_dvs"
-    [ -f "$SIMV_DVS" ] || SIMV_DVS="obj_dvs/simv_dvs.exe"
-    "$SIMV_DVS" +verilator+solver+file+dvs_solver.log > output_dvs.log 2>&1 || true
-    cat output_dvs.log
-    grep -q "DVS OK" output_dvs.log \
-        || { echo "ERROR: --solver-dvs model did not print 'DVS OK'"; exit 1; }
-    grep -Eq '; seed [0-9]+, result [0-9]+' dvs_solver.log \
-        || { echo "ERROR: dv-solve was not used (no solve in dvs_solver.log)"; exit 1; }
-    echo "✓ SUCCESS: --solver-dvs"
+run_solver_smoke() {  # <name> <expect: dvs|smt> [verilator flags...]
+    local name="$1" expect="$2"; shift 2
+    echo "Compiling smoke_dvs.sv for $name..."
+    rm -rf "obj_$name"
+    env -u DV_SOLVE_ROOT $VERILATOR_CMD --binary "$@" -Mdir "obj_$name" \
+        "${SCRIPT_DIR}/smoke_dvs.sv" -o "simv_$name"
+    local simv="obj_$name/simv_$name"
+    [ -f "$simv" ] || simv="$simv.exe"
+    "$simv" +verilator+solver+file+"solver_$name.log" > "output_$name.log" 2>&1 || true
+    cat "output_$name.log"
+    grep -q "DVS OK" "output_$name.log" \
+        || { echo "ERROR: $name model did not print 'DVS OK'"; exit 1; }
+    if [ "$expect" = dvs ]; then
+        grep -Eq '; seed [0-9]+, result [0-9]+' "solver_$name.log" \
+            || { echo "ERROR: $name: dv-solve was not used (no solve in solver_$name.log)"; exit 1; }
+    else
+        grep -q 'check-sat' "solver_$name.log" \
+            || { echo "ERROR: $name: no solve in solver_$name.log"; exit 1; }
+        ! grep -Eq '; seed [0-9]+, result [0-9]+' "solver_$name.log" \
+            || { echo "ERROR: $name: dv-solve ran, not the SMT solver (solver_$name.log)"; exit 1; }
+    fi
+    echo "✓ SUCCESS: $name ($expect)"
+}
+default_backend="$($VERILATOR_CMD -V | sed -n 's/^ *Solver back-end *= *//p')"
+: "${default_backend:=smt}"
+echo "Default solver back-end: $default_backend"
+if [ -d "$VLT_ROOT/dv-solve" ] && [ "$default_backend" != dvs ]; then
+    echo "ERROR: $VLT_ROOT/dv-solve ships, but the default back-end is $default_backend"; exit 1
+fi
+if [ "$default_backend" = dvs ] || [ -d "$VLT_ROOT/dv-solve" ]; then
+    [ "$default_backend" = dvs ] && run_solver_smoke default dvs
+    run_solver_smoke dvs dvs --solver-dvs
 else
-    echo "No $VLT_ROOT/dv-solve: built without dv-solve, skipping --solver-dvs"
+    echo "Built without dv-solve, skipping the dvs back-end"
+fi
+# SMT needs a solver on PATH (the bundled one in <root>/bin, or the user's)
+if $VERILATOR_CMD -V | grep -Eq 'SOLVER *= *"?[a-z]'; then
+    # A release that bundles z3 (CMakeLists.txt, WITH_Z3) must run its own,
+    # not one that happens to be on the machine's PATH.
+    vlt_bin="$(cd "$(dirname "$(command -v $VERILATOR_CMD)")" && pwd)"
+    if [ -x "$vlt_bin/z3" ]; then
+        [ "$(command -v z3)" = "$vlt_bin/z3" ] \
+            || { echo "ERROR: z3 on PATH is $(command -v z3), not the bundled $vlt_bin/z3"; exit 1; }
+        [ "$(echo '(check-sat)' | z3 -in)" = sat ] \
+            || { echo "ERROR: the bundled z3 does not run"; exit 1; }
+        echo "✓ bundled $(z3 --version)"
+    fi
+    [ "$default_backend" = smt ] && run_solver_smoke default smt
+    run_solver_smoke smt smt --solver-smt
+else
+    echo "No SMT solver configured, skipping the SMT back-end"
 fi
 
 cd "${SCRIPT_DIR}"

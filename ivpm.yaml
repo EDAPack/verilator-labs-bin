@@ -14,6 +14,17 @@ package:
     # fetches it too; the build itself clones the resolved SHA separately.
     - name: verilator
       url: https://github.com/mballance/verilator.git
+    # dv-solve, for library changes the dvs topic needs (--solver-dvs). The
+    # build clones the pinned SHA from build-inputs.yaml separately; this
+    # clone is where fixes are made. cadical is its CaDiCaL backend source
+    # (same tag as build-inputs.yaml and dv-solve's ivpm.yaml).
+    - name: dv-solve
+      url: https://github.com/fvutils/dv-solve.git
+      # dv-solve declares `use` and `dev`, not default-dev
+      dep-set: use
+    - name: cadical
+      url: https://github.com/arminbiere/cadical.git
+      tag: rel-3.0.1
     # From verilator-bin's default-dev: what CI and scripts/build.sh need.
     # edapack-common is required: build-release.yml's resolve step and
     # scripts/build.sh run its scripts from packages/edapack-common.

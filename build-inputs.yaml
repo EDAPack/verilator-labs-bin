@@ -16,14 +16,19 @@
 #                     comes from the core_ref tag name.
 #   release_notes   - none. The body comes from scripts/release-notes-hook.sh
 #                     (labs.py release-notes, from releases/<tag>.yaml).
-#   bitwuzla        - SMT solver for Verilator's default constraint path; kept
-#                     as in verilator-bin (latest-release, not branch:main:
-#                     newer bitwuzla needs GCC >= 11, beyond manylinux2014).
-#   dv-solve        - built and shipped for --solver-dvs (topic `dvs`). Pinned
-#                     to the commit that added the embeddable libraries
-#                     (52262e3, on main 2026-11-13) until a dv-solve tag
-#                     contains them; then switch to `latest-tag`. A dv-solve
-#                     bump is a labs change and is recorded in releases/.
+#   z3              - the bundled SMT solver (--solver-smt, and the default
+#                     back-end where dv-solve does not ship), built from
+#                     source per target (CMakeLists.txt, WITH_Z3). Pinned to
+#                     4.15.4: the newest release that builds on manylinux2014
+#                     (4.15.8+ and 5.x need <format>, GCC >= 13). Not
+#                     latest-release: GitHub's "latest" flag lags the actual
+#                     releases. See docs/plan/z3-bundle.md.
+#   dv-solve        - built and shipped for --solver-dvs (topic `dvs`, the
+#                     default back-end where it ships). Pinned to v0.6.0, the
+#                     first tag with the embeddable libraries and everything
+#                     dvs-integ needs (46ae420, the ordering-chain fix and
+#                     the version bump); v0.5.0 predates them. A dv-solve bump is a labs change
+#                     and is recorded in releases/.
 #   cadical         - dv-solve's CaDiCaL backend (not vendored by dv-solve);
 #                     same tag as dv-solve's ivpm.yaml.
 schema: edapack.build-inputs/1
@@ -36,12 +41,12 @@ core:
   version_probe: configure.ac:AC_INIT
 
 dependencies:
-  - name: bitwuzla
-    repo: https://github.com/bitwuzla/bitwuzla
-    policy: latest-release
+  - name: z3
+    repo: https://github.com/Z3Prover/z3
+    policy: tag:z3-4.15.4
   - name: dv-solve
     repo: https://github.com/fvutils/dv-solve
-    policy: tag:52262e3054f2fa3a25b4473e46662aa7f51308b8
+    policy: tag:v0.6.0
   - name: cadical
     repo: https://github.com/arminbiere/cadical
     policy: tag:rel-3.0.1

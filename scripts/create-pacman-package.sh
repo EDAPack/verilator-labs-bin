@@ -25,14 +25,12 @@ cat > "${PKG_DIR}/PKGBUILD" <<EOF
 pkgname=mingw-w64-x86_64-verilator-labs-bin
 pkgver=${VERSION}
 pkgrel=1
-pkgdesc="Verilator - the fastest Verilog/SystemVerilog simulator (binary distribution with Bitwuzla)"
+pkgdesc="Verilator - the fastest Verilog/SystemVerilog simulator (binary distribution)"
 arch=('any')
 url="https://github.com/edapack/verilator-labs-bin"
 license=('LGPL3' 'Artistic2.0')
 depends=(
     'mingw-w64-x86_64-gcc-libs'
-    'mingw-w64-x86_64-gmp'
-    'mingw-w64-x86_64-mpfr'
 )
 provides=('mingw-w64-x86_64-verilator')
 conflicts=('mingw-w64-x86_64-verilator')
@@ -59,7 +57,7 @@ EOF
 cat > "${PKG_DIR}/.PKGINFO" <<EOF
 pkgname = mingw-w64-x86_64-verilator-labs-bin
 pkgver = ${VERSION}-1
-pkgdesc = Verilator - the fastest Verilog/SystemVerilog simulator (binary distribution with Bitwuzla)
+pkgdesc = Verilator - the fastest Verilog/SystemVerilog simulator (binary distribution)
 url = https://github.com/edapack/verilator-labs-bin
 builddate = $(date +%s)
 packager = Verilator Binary Build System
@@ -68,8 +66,6 @@ arch = any
 license = LGPL3
 license = Artistic2.0
 depend = mingw-w64-x86_64-gcc-libs
-depend = mingw-w64-x86_64-gmp
-depend = mingw-w64-x86_64-mpfr
 provides = mingw-w64-x86_64-verilator
 conflicts = mingw-w64-x86_64-verilator
 EOF

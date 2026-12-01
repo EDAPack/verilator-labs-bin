@@ -15,7 +15,6 @@ endif()
 # Options to control build behavior
 option(USE_LATEST_BRANCH "Use latest main branch instead of tagged release" ON)
 set(VERILATOR_TAG "" CACHE STRING "Specific Verilator tag to use (overrides USE_LATEST_BRANCH)")
-set(BITWUZLA_TAG "" CACHE STRING "Specific Bitwuzla tag to use (overrides USE_LATEST_BRANCH)")
 # Verilator Labs: the core is the labs fork, not upstream (a labs source tag or
 # SHA does not exist upstream).
 set(VERILATOR_REPO "https://github.com/mballance/verilator.git" CACHE STRING "Verilator git repository")
@@ -58,34 +57,34 @@ if(WIN32 OR MSYS OR CYGWIN)
   endif()
 endif()
 
-# Bitwuzla (Verilator's bundled SMT solver) is not built on MinGW: the
-# Windows build exists to test pyhdl-if, which needs no constraint solving,
-# and dropping it removes gmp/mpfr/meson/ninja from the Windows build. Without
-# it Verilator falls back to a solver found on PATH at run time.
+# Z3, Verilator's bundled SMT solver (--solver-smt), built from source with the
+# same toolchain as Verilator, so it runs wherever the release does. Only the
+# executable is built (static libz3, no bindings) and only bin/z3 and its
+# licence are installed. Z3_REF is the pinned tag's SHA from build-inputs.yaml
+# (scripts/build.sh). See docs/plan/z3-bundle.md.
+#
+# Not built on MinGW: the Windows build exists to test pyhdl-if, which needs no
+# constraint solving. Models there still default to `z3 --in` from PATH.
 # See docs/design/windows.md (D9).
 if(IS_MINGW)
-  set(_with_bitwuzla_default OFF)
+  set(_with_z3_default OFF)
 else()
-  set(_with_bitwuzla_default ON)
+  set(_with_z3_default ON)
 endif()
-option(WITH_BITWUZLA "Build Bitwuzla and configure Verilator with it" ${_with_bitwuzla_default})
-if(WITH_BITWUZLA)
-  set(VERILATOR_SOLVER_ARG "--with-solver=bitwuzla")
-  set(VERILATOR_DEPENDS_ARG DEPENDS bitwuzla)
+option(WITH_Z3 "Build Z3 and configure Verilator with it" ${_with_z3_default})
+set(Z3_REF "z3-4.15.4" CACHE STRING "Z3 tag or commit to build")
+if(WITH_Z3)
+  # Two spellings of one configure argument: the bash -c branches (MinGW,
+  # Cygwin) need the inner quotes to keep `z3 --in` one word; the Unix branch
+  # passes a CMake list straight to configure, with no shell.
+  set(VERILATOR_SOLVER_ARG "'--with-solver=z3 --in'")
+  set(VERILATOR_SOLVER_LIST "--with-solver=z3 --in")
+  set(POST_INSTALL_DEPENDS z3)
+  message(STATUS "Building with Z3: ${Z3_REF}")
 else()
   set(VERILATOR_SOLVER_ARG "")
-  set(VERILATOR_DEPENDS_ARG "")
-endif()
-message(STATUS "WITH_BITWUZLA: ${WITH_BITWUZLA}")
-
-# Determine Bitwuzla version/branch
-if(BITWUZLA_TAG)
-  set(BITWUZLA_GIT_TAG ${BITWUZLA_TAG})
-elseif(USE_LATEST_BRANCH)
-  set(BITWUZLA_GIT_TAG "main")
-else()
-  # Will be set to latest release tag via environment variable or default
-  set(BITWUZLA_GIT_TAG "0.6.0")
+  set(VERILATOR_SOLVER_LIST "")
+  set(POST_INSTALL_DEPENDS "")
 endif()
 
 # Determine Verilator version/branch
@@ -98,173 +97,33 @@ else()
   set(VERILATOR_GIT_TAG "v5.030")
 endif()
 
-message(STATUS "Building with Bitwuzla: ${BITWUZLA_GIT_TAG}")
 message(STATUS "Building with Verilator: ${VERILATOR_GIT_TAG}")
 
-if(WITH_BITWUZLA)
-# Create a Python virtual environment for meson/ninja
-if(IS_WINDOWS)
-  ExternalProject_Add(python-venv
-    DOWNLOAD_COMMAND ""
-    CONFIGURE_COMMAND ${BASH_EXECUTABLE} -c "python3 -m venv <BINARY_DIR>/venv || python -m venv <BINARY_DIR>/venv"
-    BUILD_COMMAND ${BASH_EXECUTABLE} -c "export CFLAGS='-fno-lto' CXXFLAGS='-fno-lto' && <BINARY_DIR>/venv/bin/pip install meson ninja || <BINARY_DIR>/venv/Scripts/pip install meson ninja"
-    INSTALL_COMMAND ""
-    BUILD_IN_SOURCE 1
-  )
-else()
-  ExternalProject_Add(python-venv
-    DOWNLOAD_COMMAND ""
-    CONFIGURE_COMMAND python3 -m venv <BINARY_DIR>/venv
-    BUILD_COMMAND <BINARY_DIR>/venv/bin/pip install meson ninja
-    INSTALL_COMMAND ""
-    BUILD_IN_SOURCE 1
+if(WITH_Z3)
+  # Z3's CMake build runs Python to generate sources, so python3 must be on
+  # PATH. Verilator does not depend on it: configure only records the solver
+  # command, so the two build in parallel.
+  ExternalProject_Add(z3
+    URL https://github.com/Z3Prover/z3/archive/${Z3_REF}.tar.gz
+    ${EXTRACT_TIMESTAMP_ARG}
+    CMAKE_ARGS
+      -DCMAKE_BUILD_TYPE=Release
+      -DZ3_BUILD_LIBZ3_SHARED=OFF
+      -DZ3_BUILD_EXECUTABLE=ON
+      -DZ3_BUILD_TEST_EXECUTABLES=OFF
+      -DZ3_BUILD_PYTHON_BINDINGS=OFF
+      -DZ3_BUILD_JAVA_BINDINGS=OFF
+      -DZ3_BUILD_DOTNET_BINDINGS=OFF
+      -DZ3_ENABLE_EXAMPLE_TARGETS=OFF
+      -DZ3_INCLUDE_GIT_HASH=OFF
+      -DZ3_INCLUDE_GIT_DESCRIBE=OFF
+    BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target shell -j${NPROC}
+    INSTALL_COMMAND
+      ${CMAKE_COMMAND} -E make_directory ${CMAKE_INSTALL_PREFIX}/bin ${CMAKE_INSTALL_PREFIX}/share/licenses/z3
+      COMMAND ${CMAKE_COMMAND} -E copy <BINARY_DIR>/z3${CMAKE_EXECUTABLE_SUFFIX} ${CMAKE_INSTALL_PREFIX}/bin/
+      COMMAND ${CMAKE_COMMAND} -E copy <SOURCE_DIR>/LICENSE.txt ${CMAKE_INSTALL_PREFIX}/share/licenses/z3/
   )
 endif()
-
-# Build GMP (required by MPFR and Bitwuzla)
-# Use local cached copy to avoid network issues
-# Build both static and shared libraries so meson can find them
-if(IS_MINGW)
-  # MinGW-specific: Use system-installed GMP from MSYS2 packages
-  # Building GMP from source on MinGW has long-standing reliability test issues
-  # We already install mingw-w64-*-gmp in the workflow
-  ExternalProject_Add(gmp
-    DOWNLOAD_COMMAND ""
-    CONFIGURE_COMMAND ""
-    BUILD_COMMAND ""
-    INSTALL_COMMAND ${CMAKE_COMMAND} -E echo "Using system GMP from MSYS2"
-  )
-elseif(IS_CYGWIN)
-  # Cygwin-specific build
-  # Note: Cygwin has issues with jobserver semaphores when make is nested
-  # Use single-threaded make to avoid "invalid --jobserver-auth" errors
-  ExternalProject_Add(gmp
-    URL ${CMAKE_SOURCE_DIR}/deps/gmp-6.3.0.tar.xz
-    URL_HASH SHA256=a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
-    ${EXTRACT_TIMESTAMP_ARG}
-    CONFIGURE_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR> && ./configure --prefix=${CMAKE_INSTALL_PREFIX} --enable-cxx"
-    BUILD_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR> && make"
-    INSTALL_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR> && make install"
-    BUILD_IN_SOURCE 1
-  )
-else()
-  # Unix/Linux/macOS build
-  # For manylinux containers: Set gcc_cv_c_long_long_reliable_test to "yes" to skip the test
-  # This avoids the runtime test failures in containerized environments
-  ExternalProject_Add(gmp
-    URL ${CMAKE_SOURCE_DIR}/deps/gmp-6.3.0.tar.xz
-    URL_HASH SHA256=a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
-    ${EXTRACT_TIMESTAMP_ARG}
-    CONFIGURE_COMMAND ${CMAKE_COMMAND} -E env gcc_cv_c_long_long_reliable_test=yes <SOURCE_DIR>/configure --prefix=${CMAKE_INSTALL_PREFIX} --enable-cxx
-    BUILD_COMMAND make -j${NPROC}
-    INSTALL_COMMAND make install
-    BUILD_IN_SOURCE 1
-  )
-endif()
-
-# Build MPFR (required by Bitwuzla, depends on GMP)
-# Use local cached copy to avoid network issues
-# Build both static and shared libraries so meson can find them
-if(IS_MINGW)
-  # MinGW-specific: Use system-installed MPFR from MSYS2 packages  
-  # We already install mingw-w64-*-mpfr in the workflow
-  ExternalProject_Add(mpfr
-    DEPENDS gmp
-    DOWNLOAD_COMMAND ""
-    CONFIGURE_COMMAND ""
-    BUILD_COMMAND ""
-    INSTALL_COMMAND ${CMAKE_COMMAND} -E echo "Using system MPFR from MSYS2"
-  )
-elseif(IS_CYGWIN)
-  # Cygwin-specific build
-  # Note: Cygwin has issues with jobserver semaphores when make is nested
-  # Use single-threaded make to avoid "invalid --jobserver-auth" errors
-  ExternalProject_Add(mpfr
-    DEPENDS gmp
-    URL ${CMAKE_SOURCE_DIR}/deps/mpfr-4.2.2.tar.xz
-    URL_HASH SHA256=b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01
-    ${EXTRACT_TIMESTAMP_ARG}
-    CONFIGURE_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR> && ./configure --prefix=${CMAKE_INSTALL_PREFIX} --with-gmp=${CMAKE_INSTALL_PREFIX}"
-    BUILD_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR> && make"
-    INSTALL_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR> && make install"
-    BUILD_IN_SOURCE 1
-  )
-else()
-  # Unix/Linux/macOS build
-  ExternalProject_Add(mpfr
-    DEPENDS gmp
-    URL ${CMAKE_SOURCE_DIR}/deps/mpfr-4.2.2.tar.xz
-    URL_HASH SHA256=b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01
-    ${EXTRACT_TIMESTAMP_ARG}
-    CONFIGURE_COMMAND <SOURCE_DIR>/configure --prefix=${CMAKE_INSTALL_PREFIX} --with-gmp=${CMAKE_INSTALL_PREFIX}
-    BUILD_COMMAND make -j${NPROC}
-    INSTALL_COMMAND make install
-    BUILD_IN_SOURCE 1
-  )
-endif()
-
-# Build Bitwuzla
-# Use meson directly with --wrap-mode=nofallback to prevent fallback to wrap for GMP/MPFR
-# Pass pkg-config-path and native-file for proper library detection on macOS
-if(IS_MINGW)
-  # MinGW-specific: Use shared libraries and system GMP/MPFR
-  # GMP and MPFR are already installed from MSYS2 packages in /mingw64
-  ExternalProject_Add(bitwuzla
-    DEPENDS python-venv gmp mpfr
-    GIT_REPOSITORY https://github.com/bitwuzla/bitwuzla.git
-    GIT_TAG ${BITWUZLA_GIT_TAG}
-    CONFIGURE_COMMAND ${BASH_EXECUTABLE} -c "export PATH=${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/bin:${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/Scripts:$PATH && meson setup <SOURCE_DIR>/build <SOURCE_DIR> --prefix=${CMAKE_INSTALL_PREFIX} -Dfpexp=false --default-library=shared"
-    BUILD_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR>/build && export PATH=${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/bin:${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/Scripts:$PATH && meson compile"
-    INSTALL_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR>/build && export PATH=${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/bin:${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/Scripts:$PATH && meson install"
-    BUILD_IN_SOURCE 1
-  )
-elseif(IS_CYGWIN)
-  # Cygwin-specific build
-  ExternalProject_Add(bitwuzla
-    DEPENDS python-venv gmp mpfr
-    GIT_REPOSITORY https://github.com/bitwuzla/bitwuzla.git
-    GIT_TAG ${BITWUZLA_GIT_TAG}
-    CONFIGURE_COMMAND ${BASH_EXECUTABLE} -c "export PATH=${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/bin:$PATH && export PKG_CONFIG_PATH=${CMAKE_INSTALL_PREFIX}/lib/pkgconfig:$PKG_CONFIG_PATH && meson setup <SOURCE_DIR>/build <SOURCE_DIR> --prefix=${CMAKE_INSTALL_PREFIX} -Dfpexp=false --default-library=shared --pkg-config-path=${CMAKE_INSTALL_PREFIX}/lib/pkgconfig"
-    BUILD_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR>/build && export PATH=${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/bin:$PATH && meson compile"
-    INSTALL_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR>/build && export PATH=${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/bin:$PATH && meson install"
-    BUILD_IN_SOURCE 1
-  )
-else()
-  # Unix/Linux/macOS build
-  ExternalProject_Add(bitwuzla
-    DEPENDS python-venv gmp mpfr
-    GIT_REPOSITORY https://github.com/bitwuzla/bitwuzla.git
-    GIT_TAG ${BITWUZLA_GIT_TAG}
-    CONFIGURE_COMMAND ${CMAKE_COMMAND} -E env 
-      PATH=${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/bin:$ENV{PATH}
-      PKG_CONFIG_PATH=${CMAKE_INSTALL_PREFIX}/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}
-      LD_LIBRARY_PATH=${CMAKE_INSTALL_PREFIX}/lib:$ENV{LD_LIBRARY_PATH}
-      DYLD_LIBRARY_PATH=${CMAKE_INSTALL_PREFIX}/lib:$ENV{DYLD_LIBRARY_PATH}
-      LIBRARY_PATH=${CMAKE_INSTALL_PREFIX}/lib:$ENV{LIBRARY_PATH}
-      meson setup <SOURCE_DIR>/build <SOURCE_DIR> 
-        --prefix=${CMAKE_INSTALL_PREFIX} 
-        -Dfpexp=false 
-        --default-library=shared
-        --pkg-config-path=${CMAKE_INSTALL_PREFIX}/lib/pkgconfig
-        -Dc_args=-I${CMAKE_INSTALL_PREFIX}/include
-        -Dcpp_args=-I${CMAKE_INSTALL_PREFIX}/include
-        -Dc_link_args=-L${CMAKE_INSTALL_PREFIX}/lib
-        -Dcpp_link_args=-L${CMAKE_INSTALL_PREFIX}/lib
-    BUILD_COMMAND ${CMAKE_COMMAND} -E chdir <SOURCE_DIR>/build ${CMAKE_COMMAND} -E env 
-      PATH=${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/bin:$ENV{PATH}
-      LD_LIBRARY_PATH=${CMAKE_INSTALL_PREFIX}/lib:$ENV{LD_LIBRARY_PATH}
-      DYLD_LIBRARY_PATH=${CMAKE_INSTALL_PREFIX}/lib:$ENV{DYLD_LIBRARY_PATH}
-      meson compile
-    INSTALL_COMMAND ${CMAKE_COMMAND} -E chdir <SOURCE_DIR>/build ${CMAKE_COMMAND} -E env 
-      PATH=${CMAKE_BINARY_DIR}/python-venv-prefix/src/python-venv/venv/bin:$ENV{PATH}
-      LD_LIBRARY_PATH=${CMAKE_INSTALL_PREFIX}/lib:$ENV{LD_LIBRARY_PATH}
-      DYLD_LIBRARY_PATH=${CMAKE_INSTALL_PREFIX}/lib:$ENV{DYLD_LIBRARY_PATH}
-      meson install
-    BUILD_IN_SOURCE 1
-  )
-endif()
-
-endif() # WITH_BITWUZLA
 
 # Build Verilator
 if(IS_MINGW)
@@ -278,7 +137,6 @@ if(IS_MINGW)
   # with "entry point not found". Both go on the build, not configure (see the
   # Unix branch): src/Makefile_obj.in appends to the environment values.
   ExternalProject_Add(verilator
-    ${VERILATOR_DEPENDS_ARG}
     GIT_REPOSITORY ${VERILATOR_REPO}
     GIT_TAG ${VERILATOR_GIT_TAG}
     CONFIGURE_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR> && autoconf && ./configure --prefix=${CMAKE_INSTALL_PREFIX} ${VERILATOR_SOLVER_ARG} ${VERILATOR_EXTRA_CONFIGURE_STR}"
@@ -291,10 +149,9 @@ elseif(IS_CYGWIN)
   # Note: Cygwin has issues with jobserver semaphores when make is nested
   # Use single-threaded make to avoid "invalid --jobserver-auth" errors
   ExternalProject_Add(verilator
-    DEPENDS bitwuzla
     GIT_REPOSITORY ${VERILATOR_REPO}
     GIT_TAG ${VERILATOR_GIT_TAG}
-    CONFIGURE_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR> && autoconf && ./configure --prefix=${CMAKE_INSTALL_PREFIX} --with-solver=bitwuzla ${VERILATOR_EXTRA_CONFIGURE_STR}"
+    CONFIGURE_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR> && autoconf && ./configure --prefix=${CMAKE_INSTALL_PREFIX} ${VERILATOR_SOLVER_ARG} ${VERILATOR_EXTRA_CONFIGURE_STR}"
     BUILD_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR> && make"
     INSTALL_COMMAND ${BASH_EXECUTABLE} -c "cd <SOURCE_DIR> && make install"
     BUILD_IN_SOURCE 1
@@ -322,10 +179,9 @@ else()
   # environment value rather than replacing it, and only Verilator's own
   # sources are compiled here.
   ExternalProject_Add(verilator
-    DEPENDS bitwuzla
     GIT_REPOSITORY ${VERILATOR_REPO}
     GIT_TAG ${VERILATOR_GIT_TAG}
-    CONFIGURE_COMMAND autoconf COMMAND <SOURCE_DIR>/configure --prefix=${CMAKE_INSTALL_PREFIX} --with-solver=bitwuzla ${VERILATOR_EXTRA_CONFIGURE_ARGS}
+    CONFIGURE_COMMAND autoconf COMMAND <SOURCE_DIR>/configure --prefix=${CMAKE_INSTALL_PREFIX} ${VERILATOR_SOLVER_LIST} ${VERILATOR_EXTRA_CONFIGURE_ARGS}
     BUILD_COMMAND ${CMAKE_COMMAND} -E env CXXFLAGS=-std=gnu++17 make -j${NPROC}
     INSTALL_COMMAND make install
     BUILD_IN_SOURCE 1
@@ -379,7 +235,7 @@ ExternalProject_Add(uvm-dpi
 # Post-install cleanup and modifications
 if(IS_WINDOWS)
   ExternalProject_Add(post-install
-    DEPENDS verilator uvm uvm-dpi
+    DEPENDS verilator uvm uvm-dpi ${POST_INSTALL_DEPENDS}
     DOWNLOAD_COMMAND ""
     CONFIGURE_COMMAND ""
     BUILD_COMMAND ""
@@ -426,7 +282,7 @@ if(IS_WINDOWS)
   message(STATUS "Skipping UVM DPI tests on Windows (no POSIX regex.h)")
 else()
   ExternalProject_Add(post-install
-    DEPENDS verilator uvm uvm-dpi
+    DEPENDS verilator uvm uvm-dpi ${POST_INSTALL_DEPENDS}
     DOWNLOAD_COMMAND ""
     CONFIGURE_COMMAND ""
     BUILD_COMMAND ""
