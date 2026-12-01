@@ -546,7 +546,7 @@ def cmd_glue(args) -> int:
 # test
 # --------------------------------------------------------------------------- #
 
-DRIVER_FLAGS = ["-j", "0", "--quiet", "--rerun"]
+DRIVER_FLAGS = ["--quiet", "--rerun"]
 SCENARIOS = ["--vlt", "--vltmt", "--dist"]
 DONE_RE = re.compile(r"==TESTS DONE, .*?Passed (\d+)\s+Failed (\d+)")
 
@@ -579,11 +579,12 @@ def build(vdir, flags, logdir: Path, jobs) -> None:
             raise LabsError(f"build failed at `{cmd[0]}`; see {log}")
 
 
-def run_driver(vdir, tests, log: Path) -> str:
-    """Run test_regress/driver.py; returns a gate value: pass | fail:<n>."""
+def run_driver(vdir, tests, log: Path, jobs: int) -> str:
+    """Run test_regress/driver.py with `jobs` parallel tests; returns a gate value:
+    pass | fail:<n>."""
     log.write_text("")
     env = dict(os.environ, VERILATOR_ROOT=str(vdir))
-    rc = run_logged([sys.executable, "driver.py", *DRIVER_FLAGS, *SCENARIOS, *tests],
+    rc = run_logged([sys.executable, "driver.py", "-j", str(jobs), *DRIVER_FLAGS, *SCENARIOS, *tests],
                     Path(vdir) / "test_regress", log, env=env)
     m = None
     for m in DONE_RE.finditer(log.read_text(errors="replace")):
@@ -624,12 +625,12 @@ def cmd_test(args) -> int:
             gate[key] = "none"
             continue
         print(f"{key}: {len(tests)} tests")
-        gate[key] = run_driver(v, tests, logdir / f"{key}.log")
+        gate[key] = run_driver(v, tests, logdir / f"{key}.log", args.jobs)
     if args.quick:
         gate["upstream_suite"] = "skipped"
     else:
         print("upstream_suite: full test_regress (long)")
-        gate["upstream_suite"] = run_driver(v, [], logdir / "upstream_suite.log")
+        gate["upstream_suite"] = run_driver(v, [], logdir / "upstream_suite.log", args.jobs)
     result = {"branch": branch, "head": head, "configure": flags, "gate": gate}
     (logdir / "gate.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(gate))
